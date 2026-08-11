@@ -24,8 +24,8 @@ android {
         applicationId = "com.yeck.celerywebspeak.android.shell"
         minSdk = 26
         targetSdk = 35
-        versionCode = versionCodeOverride ?: 4
-        versionName = versionNameOverride ?: "1.0.3"
+        versionCode = versionCodeOverride ?: 5
+        versionName = versionNameOverride ?: "1.1.0"
     }
 
     signingConfigs {

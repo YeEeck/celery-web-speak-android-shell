@@ -1,9 +1,11 @@
 package com.yeck.celerywebspeak.android.shell
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.webkit.CookieManager
@@ -48,6 +50,7 @@ import com.yeck.celerywebspeak.android.shell.ui.WebViewScreen
 
 private const val PREFS_NAME = "app_prefs"
 private const val KEY_SERVER_URL = "server_url"
+private const val KEY_NOTIF_ASKED = "notif_permission_asked"
 
 class MainActivity : ComponentActivity() {
 
@@ -90,6 +93,8 @@ class MainActivity : ComponentActivity() {
                         ActivityResultContracts.RequestPermission()
                     ) { granted ->
                         if (granted) {
+                            startKeepAlive()
+                            requestNotificationPermissionIfNeeded()
                             screen = Screen.Setup
                         } else {
                             screen = Screen.PermissionDenied
@@ -103,6 +108,8 @@ class MainActivity : ComponentActivity() {
                         ) == PackageManager.PERMISSION_GRANTED
 
                         if (hasPermission) {
+                            startKeepAlive()
+                            requestNotificationPermissionIfNeeded()
                             screen = Screen.Setup
                         } else {
                             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -116,6 +123,8 @@ class MainActivity : ComponentActivity() {
                                 this@MainActivity, Manifest.permission.RECORD_AUDIO
                             ) == PackageManager.PERMISSION_GRANTED
                             if (granted) {
+                                startKeepAlive()
+                                requestNotificationPermissionIfNeeded()
                                 screen = Screen.Setup
                             }
                         }
@@ -156,7 +165,7 @@ class MainActivity : ComponentActivity() {
                             // web app handles safe area via viewport-fit=cover
                             WebViewScreen(
                                 url = serverUrl,
-                                onExit = { finish() }
+                                onExit = { exitApp() }
                             )
                         }
                     }
@@ -171,6 +180,30 @@ private enum class Screen {
     PermissionDenied,
     Setup,
     WebView
+}
+
+/** 常驻保活:RECORD_AUDIO 已授予(前台可见)时启动,满足 microphone FGS 的 while-in-use 约束。 */
+private fun ComponentActivity.startKeepAlive() {
+    startForegroundService(Intent(this, KeepAliveService::class.java))
+}
+
+/** Android 13+:通知权限拒绝不影响 FGS 运行;每个安装只提示一次,不反复打扰。 */
+private fun ComponentActivity.requestNotificationPermissionIfNeeded() {
+    if (Build.VERSION.SDK_INT < 33) return
+    if (ContextCompat.checkSelfPermission(
+            this, Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    ) return
+    val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    if (prefs.getBoolean(KEY_NOTIF_ASKED, false)) return
+    prefs.edit().putBoolean(KEY_NOTIF_ASKED, true).apply()
+    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+}
+
+/** 退出 = 全关:Activity 结束同时停止保活服务,不留空转(任务仍在最近任务里)。 */
+private fun ComponentActivity.exitApp() {
+    stopService(Intent(this, KeepAliveService::class.java))
+    finish()
 }
 
 @androidx.compose.runtime.Composable

@@ -43,11 +43,7 @@ internal class VoiceSessionKeepAliveCoordinator(
 
     fun reset() {
         val wasActive = activeLabel != null
-        activeLabel = null
-        releaseResourcesBestEffort()
-        if (wasActive) {
-            runCatching { resources.showBaseNotification() }
-        }
+        fallBackToBase(showBaseNotification = wasActive)
     }
 
     /**
@@ -69,16 +65,24 @@ internal class VoiceSessionKeepAliveCoordinator(
             activeLabel = label
         } catch (_: Exception) {
             // 获取/展示中途失败:回滚到基础层,不能留下半套锁或活跃媒体会话。
-            activeLabel = null
-            releaseResourcesBestEffort()
-            runCatching { resources.showBaseNotification() }
+            fallBackToBase()
         }
     }
 
     private fun leaveStrongKeepAlive() {
+        fallBackToBase()
+    }
+
+    /**
+     * 归位到基础层:清除强保活标签、逐项释放已持有资源,并按需恢复常规通知。
+     * reset() 在没有强保活时不需要重发基础通知,故由调用方决定 [showBaseNotification]。
+     */
+    private fun fallBackToBase(showBaseNotification: Boolean = true) {
         activeLabel = null
         releaseResourcesBestEffort()
-        runCatching { resources.showBaseNotification() }
+        if (showBaseNotification) {
+            runCatching { resources.showBaseNotification() }
+        }
     }
 
     private fun updateActiveLabel(label: String) {

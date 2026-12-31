@@ -45,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yeck.celerywebspeak.android.shell.ui.AppTheme
+import com.yeck.celerywebspeak.android.shell.ui.KeepAliveGuideScreen
 import com.yeck.celerywebspeak.android.shell.ui.SetupScreen
 import com.yeck.celerywebspeak.android.shell.ui.WebViewScreen
 
@@ -53,6 +54,12 @@ private const val KEY_SERVER_URL = "server_url"
 private const val KEY_NOTIF_ASKED = "notif_permission_asked"
 
 class MainActivity : ComponentActivity() {
+
+    /**
+     * 保活引导页覆盖层开关。引导页覆盖期间不改变 [Screen]，因此从 WebView 打开时
+     * 下层 WebView 仍保持组合与存活，关闭后不会重载页面。
+     */
+    private var keepAliveGuideOpen by mutableStateOf(false)
 
     override fun onPause() {
         super.onPause()
@@ -130,48 +137,64 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    when (screen) {
-                        Screen.CheckingPermission -> {
-                            PermissionCheckScreen()
-                        }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        when (screen) {
+                            Screen.CheckingPermission -> {
+                                PermissionCheckScreen()
+                            }
 
-                        Screen.PermissionDenied -> {
-                            PermissionDeniedScreen(
-                                onGoToSettings = {
-                                    val intent = Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.fromParts("package", packageName, null)
-                                    )
-                                    startActivity(intent)
+                            Screen.PermissionDenied -> {
+                                PermissionDeniedScreen(
+                                    onGoToSettings = {
+                                        val intent = Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", packageName, null)
+                                        )
+                                        startActivity(intent)
+                                    }
+                                )
+                            }
+
+                            Screen.Setup -> {
+                                val savedUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                                    .getString(KEY_SERVER_URL, "") ?: ""
+                                SetupScreen(
+                                    savedUrl = savedUrl,
+                                    onOpenKeepAliveGuide = { openKeepAliveGuide() }
+                                ) { url ->
+                                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                                        .edit()
+                                        .putString(KEY_SERVER_URL, url)
+                                        .apply()
+                                    serverUrl = url
+                                    screen = Screen.WebView
                                 }
-                            )
-                        }
+                            }
 
-                        Screen.Setup -> {
-                            val savedUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                                .getString(KEY_SERVER_URL, "") ?: ""
-                            SetupScreen(savedUrl = savedUrl) { url ->
-                                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                                    .edit()
-                                    .putString(KEY_SERVER_URL, url)
-                                    .apply()
-                                serverUrl = url
-                                screen = Screen.WebView
+                            Screen.WebView -> {
+                                // WebView fills the entire screen (edge-to-edge),
+                                // web app handles safe area via viewport-fit=cover
+                                WebViewScreen(
+                                    url = serverUrl,
+                                    onExit = { exitApp() }
+                                )
                             }
                         }
 
-                        Screen.WebView -> {
-                            // WebView fills the entire screen (edge-to-edge),
-                            // web app handles safe area via viewport-fit=cover
-                            WebViewScreen(
-                                url = serverUrl,
-                                onExit = { exitApp() }
-                            )
+                        // 引导页作为覆盖层显示：不改变 screen，WebView 保持组合与存活。
+                        if (keepAliveGuideOpen) {
+                            KeepAliveGuideScreen(onClose = { keepAliveGuideOpen = false })
                         }
                     }
                 }
             }
         }
+    }
+
+    /** 打开保活引导覆盖层；Activity 已结束（无界面可显示）时安全忽略。 */
+    private fun openKeepAliveGuide() {
+        if (isFinishing || isDestroyed) return
+        keepAliveGuideOpen = true
     }
 }
 

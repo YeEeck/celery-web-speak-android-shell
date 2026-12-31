@@ -183,8 +183,7 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
             title = "小米 / Redmi（MIUI / HyperOS）",
             steps = listOf(
                 "在「省电策略」中选择「无限制」",
-                "在「自启动」中允许本应用",
-                "在多任务卡片中锁定本应用"
+                "在「自启动」中允许本应用"
             ),
             candidates = listOf(
                 KeepAliveIntentSpec(
@@ -246,8 +245,7 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
             title = "OPPO / 一加 / realme（ColorOS）",
             steps = listOf(
                 "在「耗电管理」中允许完全后台行为（或关闭智能优化）",
-                "开启「自启动」",
-                "在多任务卡片中锁定本应用"
+                "开启「自启动」"
             ),
             candidates = listOf(
                 KeepAliveIntentSpec(
@@ -293,8 +291,7 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
             title = "vivo / iQOO（OriginOS）",
             steps = listOf(
                 "开启「自启动」",
-                "在「后台耗电管理」中允许后台高耗电",
-                "在多任务卡片中锁定本应用"
+                "在「后台耗电管理」中允许后台高耗电"
             ),
             candidates = listOf(
                 KeepAliveIntentSpec(
@@ -325,8 +322,7 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
             title = "三星（One UI）",
             steps = listOf(
                 "在「电池」中将本应用设为「不受限制」",
-                "在「后台使用限制」中把本应用加入「从不休眠的应用」",
-                "在多任务卡片中锁定本应用"
+                "在「后台使用限制」中把本应用加入「从不休眠的应用」"
             ),
             candidates = listOf(
                 KeepAliveIntentSpec(

@@ -36,3 +36,8 @@
 
 - 壳端桥接方法名为 `window.celeryShell.setVoiceSessionState(active, label)`（JS 布尔 + 字符串），Ticket 03 直接按此上报；壳端空标签回退文案为「语音通话中」。
 - 通知 ID 约定不变：常驻保活 `keepalive` / ID 1（MediaStyle 仅在 ID 1 上切换），掉线提醒 `renderer_gone` / ID 2；未新增或修改 Ticket 01 的 reset 语义与 PendingIntent requestCode。
+
+**代码审查修复**（提交 `9f28771` / `0ad8e14`）：
+
+- 无任务守卫：`onStartCommand` 在 `shutdown()` 后补 `stopForeground(STOP_FOREGROUND_REMOVE)` 再 `stopSelf()`，停服语义完整。
+- 协调器把“清空 `activeLabel` + 逐项释放资源 + 按需恢复基础通知”收拢为 `fallBackToBase(showBaseNotification = ...)`；`reset()` 仍只在曾处于强保活时重发基础通知，`shutdown()` 仍不更新通知，行为与测试可见语义不变（12 个 JUnit 用例全过）。

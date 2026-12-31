@@ -18,9 +18,9 @@
 **实现**（Web 仓库 `celery-web-speak`，分支 `feat/keepalive-phase1`，提交 `79bb54e` / `2be33c1`）：
 
 - 类型声明（`79bb54e`）：`web/src/env.d.ts` 的 `window.celeryShell` 保留 `platform` / `version`，新增可选 `setVoiceSessionState(active, label)` 与 `openKeepAliveSettings()`，并注明仅新版壳提供、调用方必须可选链访问；本票据只补声明，`openKeepAliveSettings()` 尚无 Web 调用点。
-- 聚合模块（`79bb54e`）：新增纯模块 `web/src/stores/voice-shell-session.ts`。频道 `connecting` / `connected` / `reconnecting` 或 1:1 通话 `outgoing` / `ringing` / `active` 任一活跃即 `active = true`；仅两类均非活跃时上报 `(false, '')`。标签优先级：1:1 通话对象 `displayName` > 频道名 `connectedChannelName` > 空字符串（通话是更聚焦的会话，而壳端只展示一个标签；空标签由壳端回退「语音通话中」）。以 `(false, '')` 为初始基线，聚合结果与上次相同即跳过，空闲启动不产生调用；进入语音后任一活跃态或标签变化才调用桥接。
-- Store 接线（`79bb54e`）：`web/src/stores/voice.ts` 用 `watch` 统一观察 `session.status`、`session.connectedChannelName`、`call.status`、`call.peer?.displayName` 并交给 reporter；实际调用为 `window.celeryShell?.setVoiceSessionState?.(active, label)`，普通浏览器（无 `celeryShell`）与旧版壳（无该方法）零报错、无副作用。未改动 `pagehide` / 离开信标逻辑。
-- 测试（`2be33c1`）：新增 `web/tests/voice-shell-session.test.ts`，沿用仓库既有 `node:test` + `assert`（非 spec 旧称的 Vitest），用假的 `window.celeryShell` 记录调用，覆盖：频道单会话进出（三个活跃态）、1:1 单会话进出（三个活跃态）、双会话并存与两种退出顺序/同时退出、标签优先级与空标签回退、无实质变化去重（含被通话标签遮蔽的频道名变化）、无壳与旧壳缺方法静默降级；共 10 个用例。
+- 上报模块（`79bb54e`）：新增模块 `web/src/stores/voice-shell-reporter.ts`（原名 `voice-shell-session.ts`，代码审查后更名）。频道 `connecting` / `connected` / `reconnecting` 或 1:1 通话 `outgoing` / `ringing` / `active` 任一活跃即 `active = true`；仅两类均非活跃时上报 `(false, '')`。标签优先级：1:1 通话对象 `displayName` > 频道名 `connectedChannelName` > 空字符串（通话是更聚焦的会话，而壳端只展示一个标签；空标签由壳端回退「语音通话中」）。以 `(false, '')` 为初始基线，聚合结果与上次相同即跳过，空闲启动不产生调用；进入语音后任一活跃态或标签变化才调用桥接。
+- Store 接线（`79bb54e`，代码审查后重构）：`web/src/stores/voice.ts` 只把 `session.status`、`session.connectedChannelName`、`call.status`、`call.peer` 四个 ref 交给 `useVoiceShellReporter(ctx)`；`watch`、聚合与去重都在 reporter 模块内（ADR-0037：副作用与 watch 归有测试的模块）。实际调用为 `window.celeryShell?.setVoiceSessionState?.(active, label)`，普通浏览器（无 `celeryShell`）与旧版壳（无该方法）零报错、无副作用。未改动 `pagehide` / 离开信标逻辑。
+- 测试（`2be33c1`，代码审查后扩展）：新增 `web/tests/voice-shell-reporter.test.ts`（原名 `voice-shell-session.test.ts`），沿用仓库既有 `node:test` + `assert`（非 spec 旧称的 Vitest），用假的 `window.celeryShell` 记录调用，覆盖：频道单会话进出（三个活跃态）、1:1 单会话进出（三个活跃态）、双会话并存与两种退出顺序/同时退出、标签优先级与空标签回退、无实质变化去重（含被通话标签遮蔽的频道名变化）、无壳与旧壳缺方法静默降级；共 10 个聚合用例，代码审查后另加 3 个真实 Vue ref 的接线/降级用例（共 13 个）。
 
 **验证**（最终代码，Web 工作区干净）：
 
@@ -28,3 +28,10 @@
 - `cd web && npm run typecheck` → 退出码 0（`vue-tsc -b --pretty false` 无输出）
 - `cd web && npm run build` → 退出码 0（`vue-tsc -b && vite build`；仅既有 chunk > 500 kB 提示）
 - 未做真机验证：桥接上报后的 `WakeLock` / `WifiLock` / `MediaSession` 系统行为由 Ticket 05 拔线真机验收覆盖。
+
+**代码审查修复**（Web 提交 `7b9d00c`）：
+
+- B1 命名：`voice-shell-session.ts` 更名为 `voice-shell-reporter.ts`，导出名改为 `createVoiceShellReporter` / `useVoiceShellReporter` / `VoiceShellReporter` / `VoiceShellReporterInput` / `VoiceShellReport`；测试文件同步更名，导入与本票据引用一并更新。
+- B2 术语：票据 03 新增的注释与测试统一使用 CONTEXT.md 的「语音通话」，不再使用「1:1 通话」。
+- B3 watch 迁移：`watch` 从 `voice.ts` 移入 reporter 模块的 `useVoiceShellReporter(ctx)`（接收 `channelStatus` / `channelName` / `callStatus` / `callPeer` 四个 ref），`voice.ts` 只构造调用；保持空闲基线、相同 `(active, label)` 去重与 `window.celeryShell` 可选链降级。新增 3 个真实 Vue ref 的 `node:test` 接线用例。
+- 验证（代码审查后最终代码）：`npm run test:unit` 426/426、`npm run typecheck` 退出码 0、`npm run build` 退出码 0。

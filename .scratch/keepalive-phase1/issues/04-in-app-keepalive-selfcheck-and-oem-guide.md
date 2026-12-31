@@ -32,3 +32,7 @@
 - `./gradlew lintDebug` → `BUILD SUCCESSFUL`，0 errors，8 warnings + 1 information，均为既有项（新增 `BatteryLife` 已按非 Play 分发压制）。
 - 未做真机验证：真实厂商设置页可达性与系统行为由 Ticket 05 拔线真机验收覆盖。
 
+**代码审查修复**（提交 `5918d7d`）：
+
+- 删除未使用/过度设计的规则面：`KeepAliveIntentSpec.label`、`KeepAliveIntentSpec.action` 与隐式 Intent 支持、`KeepAliveExtraValue.Literal`、`KeepAliveGuide.vendor`；候选仍为完整显式 component + extras，5 大厂商与候选顺序不变。测试覆盖不变，仅把对已删除 getter 的断言改为经 `vendorGuide` 断言。
+- 引导页不再二次解析：`KeepAliveGuideScreen` 把本次展示的 `guide.vendorAction` 传给 `KeepAliveGuideAndroid.launchVendorSettings(context, action)`，适配器不再重新执行 `resolveKeepAliveGuide` / 探测候选；`startActivity` 异常与打开失败仍降级到应用详情页。

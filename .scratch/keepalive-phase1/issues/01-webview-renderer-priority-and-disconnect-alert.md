@@ -36,3 +36,7 @@
 - 唯一 reset 入口：`KeepAliveService.resetVoiceSession()`；服务实例由 `runningInstance` 在 `onCreate` / `onDestroy` 维护。需在主线程调用。
 - 已接好三个调用点：`onRenderProcessGone`、主框架 `onPageStarted`、WebView `onRelease`。Ticket 02 无需重复添加，只需填充 `resetVoiceSessionState()`，并补上 `onTaskRemoved` 与 `onDestroy` 的释放。
 - 通知 ID 约定：常驻保活 `keepalive` / ID 1；掉线提醒 `renderer_gone` / ID 2、PendingIntent requestCode 2。更新保活通知请只操作 ID 1，不要用 `cancelAll()`（会清掉掉线提醒）。
+
+**代码审查修复**（提交 `9f28771`）：
+
+- 掉线提醒通知此前从未被取消，划掉任务/退出后会残留。`RendererGoneNotifier` 新增幂等的 `cancel(context)`（只取消 ID 2，不触碰常驻保活通知 ID 1）；`KeepAliveService.onTaskRemoved`、`KeepAliveService.onDestroy` 与主动退出路径 `MainActivity.exitApp()`（在 `stopService` 异步执行前同步清理）均调用它。

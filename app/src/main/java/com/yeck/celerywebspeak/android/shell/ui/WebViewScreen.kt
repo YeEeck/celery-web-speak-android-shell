@@ -55,7 +55,10 @@ private val RailColor = Color(0xFF1E1F22)
  * Exposed via addJavascriptInterface so it exists before any page script
  * runs, avoiding the injection races that evaluateJavascript is subject to.
  */
-private class CeleryShellBridge(private val context: Context) {
+private class CeleryShellBridge(
+    private val context: Context,
+    private val onOpenKeepAliveSettings: () -> Unit
+) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
@@ -80,13 +83,26 @@ private class CeleryShellBridge(private val context: Context) {
             KeepAliveService.setVoiceSessionState(active, safeLabel)
         }
     }
+
+    /**
+     * Web 设置页按需唤起壳端保活引导页。
+     * 调用来自 WebView 的桥接线程:先调度到主线程,再交给 Activity 判断是否仍可展示;
+     * 引导页覆盖在 WebView 之上,不销毁或重载页面。
+     */
+    @JavascriptInterface
+    fun openKeepAliveSettings() {
+        mainHandler.post {
+            onOpenKeepAliveSettings()
+        }
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun WebViewScreen(
     url: String,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    onOpenKeepAliveSettings: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -156,7 +172,10 @@ fun WebViewScreen(
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
 
-                        addJavascriptInterface(CeleryShellBridge(ctx), "celeryShell")
+                        addJavascriptInterface(
+                            CeleryShellBridge(ctx, onOpenKeepAliveSettings),
+                            "celeryShell"
+                        )
 
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(

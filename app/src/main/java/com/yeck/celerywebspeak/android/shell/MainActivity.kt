@@ -176,7 +176,8 @@ class MainActivity : ComponentActivity() {
                                 // web app handles safe area via viewport-fit=cover
                                 WebViewScreen(
                                     url = serverUrl,
-                                    onExit = { exitApp() }
+                                    onExit = { exitApp() },
+                                    onOpenKeepAliveSettings = { openKeepAliveGuide() }
                                 )
                             }
                         }

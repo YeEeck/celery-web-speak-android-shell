@@ -100,7 +100,8 @@ internal fun KeepAliveGuideScreen(onClose: () -> Unit) {
                     vendorGuide = vendorGuide,
                     lockTip = guide.recentTasksLockTip,
                     onOpenSettings = {
-                        if (!KeepAliveGuideAndroid.launchVendorSettings(context)) {
+                        // 使用本次展示时解析出的动作，不再重复探测，避免展示与跳转不一致。
+                        if (!KeepAliveGuideAndroid.launchVendorSettings(context, guide.vendorAction)) {
                             Toast.makeText(
                                 context,
                                 "无法打开系统设置，请手动前往设置",

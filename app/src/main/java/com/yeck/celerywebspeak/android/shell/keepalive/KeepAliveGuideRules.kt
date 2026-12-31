@@ -20,8 +20,6 @@ internal enum class KeepAliveVendor {
 
 /** 候选 Intent 中额外参数的取值来源；由 Android 适配器填入真实值。 */
 internal sealed interface KeepAliveExtraValue {
-    data class Literal(val value: String) : KeepAliveExtraValue
-
     data object PackageName : KeepAliveExtraValue
 
     data object AppLabel : KeepAliveExtraValue
@@ -29,23 +27,14 @@ internal sealed interface KeepAliveExtraValue {
 
 /**
  * 候选系统页面的纯规格。Android 适配器据此构造 Intent：
- * - 有完整 component 时按显式组件启动；
- * - 仅 action 时按隐式 Intent 启动；
+ * - 按完整 component 构造显式 Intent 启动；
  * - extras 的键名与取值来源来自规则，实际值由适配器提供。
  */
 internal data class KeepAliveIntentSpec(
-    val label: String,
-    val action: String? = null,
-    val componentPackage: String? = null,
-    val componentClass: String? = null,
+    val componentPackage: String,
+    val componentClass: String,
     val extras: Map<String, KeepAliveExtraValue> = emptyMap()
-) {
-    init {
-        require(action != null || (componentPackage != null && componentClass != null)) {
-            "候选 Intent 必须声明 action 或完整 component"
-        }
-    }
-}
+)
 
 /** 某个厂商分支的展示文案与按优先级排序的候选直达入口。 */
 internal data class KeepAliveVendorGuide(
@@ -80,10 +69,7 @@ internal data class KeepAliveGuide(
     val vendorAction: KeepAliveVendorAction?,
     val recentTasksLockTip: String?,
     val genericHint: String?
-) {
-    val vendor: KeepAliveVendor?
-        get() = vendorGuide?.vendor
-}
+)
 
 /** 最近任务加锁提示：仅对国产 ROM 等需要加锁的厂商展示。 */
 internal const val RECENT_TASKS_LOCK_TIP =
@@ -187,7 +173,6 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
             ),
             candidates = listOf(
                 KeepAliveIntentSpec(
-                    label = "省电策略",
                     componentPackage = "com.miui.powerkeeper",
                     componentClass = "com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
                     extras = mapOf(
@@ -196,7 +181,6 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
                     )
                 ),
                 KeepAliveIntentSpec(
-                    label = "自启动管理",
                     componentPackage = "com.miui.securitycenter",
                     componentClass = "com.miui.permcenter.autostart.AutoStartManagementActivity"
                 )
@@ -213,27 +197,22 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
             ),
             candidates = listOf(
                 KeepAliveIntentSpec(
-                    label = "应用启动管理",
                     componentPackage = "com.huawei.systemmanager",
                     componentClass = "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "应用启动管理（旧版）",
                     componentPackage = "com.huawei.systemmanager",
                     componentClass = "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "受保护应用",
                     componentPackage = "com.huawei.systemmanager",
                     componentClass = "com.huawei.systemmanager.optimize.process.ProtectActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "荣耀应用启动管理",
                     componentPackage = "com.hihonor.systemmanager",
                     componentClass = "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "荣耀应用启动管理（旧版）",
                     componentPackage = "com.hihonor.systemmanager",
                     componentClass = "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity"
                 )
@@ -249,37 +228,30 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
             ),
             candidates = listOf(
                 KeepAliveIntentSpec(
-                    label = "应用耗电管理",
                     componentPackage = "com.oplus.battery",
                     componentClass = "com.oplus.battery.settings.AppBatteryManagerActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "耗电管理",
                     componentPackage = "com.coloros.oppoguardelf",
                     componentClass = "com.coloros.powermanager.fuelgaue.PowerConsumptionActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "自启动管理",
                     componentPackage = "com.coloros.safecenter",
                     componentClass = "com.coloros.safecenter.permission.startup.StartupAppListActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "自启动管理（新版）",
                     componentPackage = "com.coloros.safecenter",
                     componentClass = "com.coloros.safecenter.startupapp.StartupAppListActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "自启动管理（OPLUS）",
                     componentPackage = "com.oplus.safecenter",
                     componentClass = "com.oplus.safecenter.permission.startup.StartupAppListActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "自启动管理（旧版）",
                     componentPackage = "com.oppo.safe",
                     componentClass = "com.oppo.safe.permission.startup.StartupAppListActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "一加启动管理",
                     componentPackage = "com.oneplus.security",
                     componentClass = "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"
                 )
@@ -295,22 +267,18 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
             ),
             candidates = listOf(
                 KeepAliveIntentSpec(
-                    label = "自启动管理",
                     componentPackage = "com.iqoo.secure",
                     componentClass = "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"
                 ),
                 KeepAliveIntentSpec(
-                    label = "白名单管理",
                     componentPackage = "com.iqoo.secure",
                     componentClass = "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "自启动管理（权限管理）",
                     componentPackage = "com.vivo.permissionmanager",
                     componentClass = "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "后台高耗电管理",
                     componentPackage = "com.vivo.abe",
                     componentClass = "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"
                 )
@@ -326,17 +294,14 @@ internal fun keepAliveVendorGuide(vendor: KeepAliveVendor): KeepAliveVendorGuide
             ),
             candidates = listOf(
                 KeepAliveIntentSpec(
-                    label = "电池",
                     componentPackage = "com.samsung.android.lool",
                     componentClass = "com.samsung.android.sm.ui.battery.BatteryActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "电池（新版）",
                     componentPackage = "com.samsung.android.lool",
                     componentClass = "com.samsung.android.sm.battery.ui.BatteryActivity"
                 ),
                 KeepAliveIntentSpec(
-                    label = "电池（旧版）",
                     componentPackage = "com.samsung.android.sm",
                     componentClass = "com.samsung.android.sm.ui.battery.BatteryActivity"
                 )

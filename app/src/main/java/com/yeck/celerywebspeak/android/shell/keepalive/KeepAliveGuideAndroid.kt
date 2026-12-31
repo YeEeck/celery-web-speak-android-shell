@@ -38,14 +38,12 @@ internal object KeepAliveGuideAndroid {
     /**
      * 按规则打开厂商后台/省电设置：首个可解析候选优先，全部不可解析或启动异常时
      * 打开应用信息详情页。未知/原生机型或最终都打不开时返回 false（不崩溃）。
+     *
+     * [action] 必须是引导页已经展示的那次解析结果：本方法不再重新探测候选，
+     * 保证“展示的引导”与“点击后打开的页面”不会因系统状态变化而不一致。
      */
-    fun launchVendorSettings(context: Context): Boolean {
-        val guide = resolveKeepAliveGuide(
-            manufacturer = Build.MANUFACTURER.orEmpty(),
-            isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations(context)
-        ) { spec -> canResolve(context, spec) }
-
-        return when (val action = guide.vendorAction) {
+    fun launchVendorSettings(context: Context, action: KeepAliveVendorAction?): Boolean =
+        when (action) {
             is KeepAliveVendorAction.Launch -> {
                 if (startSafely(context, buildIntent(context, action.spec))) {
                     true
@@ -57,7 +55,6 @@ internal object KeepAliveGuideAndroid {
             KeepAliveVendorAction.OpenAppDetails -> openAppDetails(context)
             null -> false
         }
-    }
 
     /**
      * 一键忽略电池优化：优先 ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS（带 package URI），
@@ -92,13 +89,10 @@ internal object KeepAliveGuideAndroid {
 
     /** 把纯规则中的 Intent 规格转换成真实 Intent（含 extras 的实际取值）。 */
     fun buildIntent(context: Context, spec: KeepAliveIntentSpec): Intent {
-        val intent = Intent(spec.action)
-        if (spec.componentPackage != null && spec.componentClass != null) {
-            intent.component = ComponentName(spec.componentPackage, spec.componentClass)
-        }
+        val intent = Intent()
+        intent.component = ComponentName(spec.componentPackage, spec.componentClass)
         spec.extras.forEach { (key, value) ->
             val extra = when (value) {
-                is KeepAliveExtraValue.Literal -> value.value
                 KeepAliveExtraValue.PackageName -> context.packageName
                 KeepAliveExtraValue.AppLabel -> appLabel(context)
             }

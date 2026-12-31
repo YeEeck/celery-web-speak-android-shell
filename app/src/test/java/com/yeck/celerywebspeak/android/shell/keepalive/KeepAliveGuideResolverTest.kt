@@ -47,7 +47,6 @@ class KeepAliveGuideResolverTest {
         vendorManufacturers().forEach { (vendor, manufacturer) ->
             val guide = resolveKeepAliveGuide(manufacturer, isIgnoringBatteryOptimizations = false) { false }
 
-            assertEquals(manufacturer, vendor, guide.vendor)
             val vendorGuide = guide.vendorGuide
             assertNotNull(manufacturer, vendorGuide)
             assertEquals(manufacturer, vendor, vendorGuide!!.vendor)
@@ -97,7 +96,7 @@ class KeepAliveGuideResolverTest {
         vendorManufacturers().forEach { (vendor, manufacturer) ->
             val guide = resolveKeepAliveGuide(manufacturer, false) { false }
 
-            assertEquals(manufacturer, vendor, guide.vendor)
+            assertEquals(manufacturer, vendor, guide.vendorGuide?.vendor)
             assertEquals(manufacturer, KeepAliveVendorAction.OpenAppDetails, guide.vendorAction)
         }
     }
@@ -118,7 +117,6 @@ class KeepAliveGuideResolverTest {
                 true
             }
 
-            assertNull(manufacturer, guide.vendor)
             assertNull(manufacturer, guide.vendorGuide)
             assertNull(manufacturer, guide.vendorAction)
             assertNull(manufacturer, guide.recentTasksLockTip)

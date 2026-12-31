@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -54,6 +56,8 @@ private val RailColor = Color(0xFF1E1F22)
  * runs, avoiding the injection races that evaluateJavascript is subject to.
  */
 private class CeleryShellBridge(private val context: Context) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     @JavascriptInterface
     fun platform(): String = "android"
 
@@ -62,6 +66,19 @@ private class CeleryShellBridge(private val context: Context) {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     } catch (_: Exception) {
         ""
+    }
+
+    /**
+     * Web 端上报语音会话活跃状态与展示标签,驱动壳端两级保活。
+     * 调用来自 WebView 的桥接线程:先调度到主线程再触碰保活服务;
+     * label 允许为空/null(由协调器回退默认文案)。
+     */
+    @JavascriptInterface
+    fun setVoiceSessionState(active: Boolean, label: String?) {
+        val safeLabel = label.orEmpty()
+        mainHandler.post {
+            KeepAliveService.setVoiceSessionState(active, safeLabel)
+        }
     }
 }
 
@@ -166,7 +183,9 @@ fun WebViewScreen(
                                 favicon: Bitmap?
                             ) {
                                 super.onPageStarted(view, url, favicon)
-                                // 顶层页面重载/跳转会销毁旧页面的语音会话,先归位强保活状态。
+                                // 顶层主框架页面加载/重载会销毁旧页面的语音会话,先归位强保活状态。
+                                // SPA 的 pushState/hash 路由与 iframe 加载不触发 onPageStarted,
+                                // 因此正常站内导航不会误释放语音期间的锁。
                                 KeepAliveService.resetVoiceSession()
                             }
 

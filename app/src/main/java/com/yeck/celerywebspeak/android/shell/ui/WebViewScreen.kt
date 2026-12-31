@@ -3,6 +3,7 @@ package com.yeck.celerywebspeak.android.shell.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -37,6 +38,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yeck.celerywebspeak.android.shell.KeepAliveService
+import com.yeck.celerywebspeak.android.shell.RendererGoneNotifier
 import kotlinx.coroutines.delay
 
 /** Matches the web app's --rail dark color so the system-bars inset area blends in. */
@@ -67,6 +72,7 @@ fun WebViewScreen(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var lastBackPressTime by remember { mutableLongStateOf(0L) }
@@ -117,6 +123,8 @@ fun WebViewScreen(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        // 渲染进程在不可见时不降级,降低后台切到高内存应用时被 LMKD 单独回收的概率。
+                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
                         // Keep Chromium's percentage-height viewport tied to the AndroidView bounds.
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -152,6 +160,16 @@ fun WebViewScreen(
                                 }
                             }
 
+                            override fun onPageStarted(
+                                view: WebView?,
+                                url: String?,
+                                favicon: Bitmap?
+                            ) {
+                                super.onPageStarted(view, url, favicon)
+                                // 顶层页面重载/跳转会销毁旧页面的语音会话,先归位强保活状态。
+                                KeepAliveService.resetVoiceSession()
+                            }
+
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
                                 // Strip Chromium's default blue tap highlight globally. No
@@ -177,7 +195,19 @@ fun WebViewScreen(
                                 view: WebView,
                                 detail: RenderProcessGoneDetail
                             ): Boolean {
+                                // 渲染进程已被系统回收:先归位语音强保活状态,并触发 WebView 重建(新 WebView 会重新加载页面)。
+                                KeepAliveService.resetVoiceSession()
                                 webViewKey++
+                                when {
+                                    // 前台可见(含 onPause 但尚未 onStop)时弹短 Toast。
+                                    lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) -> {
+                                        Toast.makeText(ctx, "连接已重载，请检查语音状态", Toast.LENGTH_SHORT).show()
+                                    }
+                                    // CREATED = Activity 已 onStop,处于后台;销毁中/未初始化则不提醒。
+                                    lifecycleOwner.lifecycle.currentState == Lifecycle.State.CREATED -> {
+                                        RendererGoneNotifier.show(ctx)
+                                    }
+                                }
                                 return true
                             }
                         }
@@ -197,6 +227,8 @@ fun WebViewScreen(
                     wv.stopLoading()
                     wv.destroy()
                     webView = null
+                    // WebView 销毁(含渲染进程丢失后的重建)后页面已不存在,归位强保活状态。
+                    KeepAliveService.resetVoiceSession()
                 }
             )
         }

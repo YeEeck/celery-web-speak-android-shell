@@ -30,7 +30,15 @@ class KeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        runningInstance = this
         createChannel()
+    }
+
+    override fun onDestroy() {
+        if (runningInstance === this) {
+            runningInstance = null
+        }
+        super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -49,6 +57,15 @@ class KeepAliveService : Service() {
         super.onTaskRemoved(rootIntent)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    /**
+     * 语音会话强保活状态归位入口:渲染进程丢失、WebView 顶层页面重载或销毁时调用。
+     * 阶段一只有基础常驻层,这里暂为空实现;Ticket 02 会在这里释放 WakeLock / WifiLock、
+     * 停用 MediaSession 并将通知恢复为常规轻提示。实现必须幂等。
+     */
+    private fun resetVoiceSessionState() {
+        // Ticket 02:释放强保活资源。
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -104,5 +121,18 @@ class KeepAliveService : Service() {
         // lint NewApi(minSdk 26 < 常量引入版本),值保持不变。
         private const val TYPE_MEDIA_PLAYBACK = 1 shl 1
         private const val TYPE_MICROPHONE = 1 shl 7
+
+        /** 当前进程内运行中的服务实例;服务创建时登记、销毁时清空。 */
+        @Volatile
+        private var runningInstance: KeepAliveService? = null
+
+        /**
+         * 通知正在运行的保活服务归位语音会话强保活状态。
+         * 服务未运行时直接忽略(不拉起服务、不抛异常),可安全重复调用。
+         * 调用点为 WebViewClient 回调与服务生命周期回调,均为主线程;从其他线程调用前需先切主线程。
+         */
+        fun resetVoiceSession() {
+            runningInstance?.resetVoiceSessionState()
+        }
     }
 }

@@ -2,16 +2,14 @@ package com.yeck.celerywebspeak.android.shell
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
+import com.yeck.celerywebspeak.android.shell.keepalive.AndroidVoiceSessionResources
+import com.yeck.celerywebspeak.android.shell.keepalive.KeepAliveNotifications
+import com.yeck.celerywebspeak.android.shell.keepalive.VoiceSessionKeepAliveCoordinator
 
 /**
  * 常驻保活前台服务:App 任务存在期间保持进程存活,让 WebView 内的
@@ -25,16 +23,28 @@ import androidx.core.app.NotificationCompat
  * - 划掉最近任务(onTaskRemoved)→ 全关:stopForeground + stopSelf
  * - 进程被系统杀死 → 不自动重启(NOT_STICKY;WebView 已随 Activity 销毁,复活无保活对象)
  * - 小米会无视 NOT_STICKY 在划掉后复活一次服务进程 → 无任务时立即 stopSelf,不留空转
+ *
+ * 两级保活:常驻服务本身是基础层(不持锁、不激活媒体会话);Web 端上报语音
+ * 会话活跃后,由 [VoiceSessionKeepAliveCoordinator] 驱动强保活层(持锁、
+ * 激活 MediaSession、切换 MediaStyle 通知)。任何异常/退出路径都归位到基础层。
  */
 class KeepAliveService : Service() {
 
+    private lateinit var voiceResources: AndroidVoiceSessionResources
+    private lateinit var voiceCoordinator: VoiceSessionKeepAliveCoordinator
+
     override fun onCreate() {
         super.onCreate()
+        KeepAliveNotifications.createChannel(this)
+        voiceResources = AndroidVoiceSessionResources(this)
+        voiceCoordinator = VoiceSessionKeepAliveCoordinator(voiceResources)
         runningInstance = this
-        createChannel()
     }
 
     override fun onDestroy() {
+        // 服务销毁是锁泄漏防线的最后一环:无条件归位强保活,再释放媒体会话。
+        voiceCoordinator.shutdown()
+        voiceResources.release()
         if (runningInstance === this) {
             runningInstance = null
         }
@@ -46,6 +56,8 @@ class KeepAliveService : Service() {
         // 正常路径不会走到这里)。小米划掉任务后会复活一次服务进程,靠这个守卫结束它。
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         if (activityManager.appTasks.isEmpty()) {
+            // 无保活对象:归位并退出(小米划掉任务后可能复活服务)。
+            voiceCoordinator.shutdown()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -55,17 +67,26 @@ class KeepAliveService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
+        // 划掉任务 = 全关:先释放强保活资源,再移除通知并停止服务。
+        voiceCoordinator.shutdown()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     /**
      * 语音会话强保活状态归位入口:渲染进程丢失、WebView 顶层页面重载或销毁时调用。
-     * 阶段一只有基础常驻层,这里暂为空实现;Ticket 02 会在这里释放 WakeLock / WifiLock、
-     * 停用 MediaSession 并将通知恢复为常规轻提示。实现必须幂等。
+     * 无条件释放 WakeLock / WifiLock、停用 MediaSession 并将通知恢复为常规轻提示。
+     * 幂等;不会拉起服务。
      */
     private fun resetVoiceSessionState() {
-        // Ticket 02:释放强保活资源。
+        voiceCoordinator.reset()
+    }
+
+    /**
+     * 语音会话状态入口(来自 Web 端 celeryShell 桥接,已调度到主线程)。
+     */
+    private fun setVoiceSessionState(active: Boolean, label: String) {
+        voiceCoordinator.voiceSessionChanged(active, label)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -74,7 +95,9 @@ class KeepAliveService : Service() {
     // lint 无法识别为合法 IntDef 值,此处有意压制。
     @SuppressLint("WrongConstant")
     private fun startAsForeground() {
-        val notification = buildNotification()
+        // 用适配器保存的当前通知:语音活跃期间重复 onStartCommand 也不会把
+        // MediaStyle 通知降级回基础层通知。
+        val notification = voiceResources.foregroundNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -86,36 +109,8 @@ class KeepAliveService : Service() {
         }
     }
 
-    private fun createChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "语音保活",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply { setShowBadge(false) }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-    }
-
-    private fun buildNotification(): Notification {
-        val contentIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("语音保活运行中")
-            .setContentText("切到后台或息屏时保持语音连接")
-            .setContentIntent(contentIntent)
-            .setOngoing(true)
-            .build()
-    }
-
     companion object {
-        private const val CHANNEL_ID = "keepalive"
-        private const val NOTIFICATION_ID = 1
+        private const val NOTIFICATION_ID = KeepAliveNotifications.NOTIFICATION_ID
 
         // ServiceInfo.FOREGROUND_SERVICE_TYPE_* 的常量值;本地定义以避开
         // lint NewApi(minSdk 26 < 常量引入版本),值保持不变。
@@ -133,6 +128,14 @@ class KeepAliveService : Service() {
          */
         fun resetVoiceSession() {
             runningInstance?.resetVoiceSessionState()
+        }
+
+        /**
+         * 语音会话状态上报入口。WebView 桥接已调度到主线程后调用。
+         * 服务未运行时忽略(不拉起服务、不抛异常);基础层由 MainActivity 在前台启动。
+         */
+        fun setVoiceSessionState(active: Boolean, label: String) {
+            runningInstance?.setVoiceSessionState(active, label)
         }
     }
 }

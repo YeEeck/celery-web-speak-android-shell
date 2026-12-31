@@ -1,0 +1,105 @@
+package com.yeck.celerywebspeak.android.shell.keepalive
+
+/**
+ * 语音会话强保活协调器(纯 Kotlin/JVM,不依赖 Android)。
+ *
+ * 两级保活的高层状态机:
+ * - 基础层:没有语音会话,不持有任何锁、不激活媒体会话;
+ * - 强保活层:语音会话活跃期间持有 WakeLock / WifiLock、激活 MediaSession
+ *   并展示带标签的 MediaStyle 常驻通知。
+ *
+ * 调用方只需要知道两个入口:
+ * - [voiceSessionChanged]: Web 端上报的语音会话状态。重复相同的
+ *   (active, label) 不产生任何资源操作;
+ * - [reset]: 渲染进程丢失、页面重载/销毁、划掉任务、服务销毁等异常或
+ *   退出路径的归位入口。它无条件释放锁并停用媒体会话,可重复调用,
+ *   且不会(也无法)拉起服务。
+ * - [shutdown]: 服务自身即将停止(划掉任务、主动退出、销毁)时的收尾:
+ *   同样无条件释放,但不更新通知,由服务负责移除通知。
+ */
+internal class VoiceSessionKeepAliveCoordinator(
+    private val resources: VoiceSessionKeepAliveResources
+) {
+    /** 当前强保活标签;null 表示处于基础层。 */
+    private var activeLabel: String? = null
+
+    fun voiceSessionChanged(active: Boolean, label: String) {
+        if (!active) {
+            // 基础层重复上报 active=false:幂等,不产生任何副作用。
+            if (activeLabel != null) {
+                leaveStrongKeepAlive()
+            }
+            return
+        }
+
+        val displayLabel = label.trim().ifEmpty { DEFAULT_VOICE_LABEL }
+        val currentLabel = activeLabel
+        when {
+            currentLabel == displayLabel -> Unit
+            currentLabel == null -> enterStrongKeepAlive(displayLabel)
+            else -> updateActiveLabel(displayLabel)
+        }
+    }
+
+    fun reset() {
+        val wasActive = activeLabel != null
+        activeLabel = null
+        releaseResourcesBestEffort()
+        if (wasActive) {
+            runCatching { resources.showBaseNotification() }
+        }
+    }
+
+    /**
+     * 服务停止路径的收尾:释放全部强保活资源,但不更新通知。
+     * 服务随后会 stopForeground(STOP_FOREGROUND_REMOVE)/stopSelf 移除通知,
+     * 避免结束过程中再发一次基础通知。
+     */
+    fun shutdown() {
+        activeLabel = null
+        releaseResourcesBestEffort()
+    }
+
+    private fun enterStrongKeepAlive(label: String) {
+        try {
+            resources.acquireWakeLock()
+            resources.acquireWifiLock()
+            resources.activateMediaSession(label)
+            resources.showVoiceNotification(label)
+            activeLabel = label
+        } catch (_: Exception) {
+            // 获取/展示中途失败:回滚到基础层,不能留下半套锁或活跃媒体会话。
+            activeLabel = null
+            releaseResourcesBestEffort()
+            runCatching { resources.showBaseNotification() }
+        }
+    }
+
+    private fun leaveStrongKeepAlive() {
+        activeLabel = null
+        releaseResourcesBestEffort()
+        runCatching { resources.showBaseNotification() }
+    }
+
+    private fun updateActiveLabel(label: String) {
+        try {
+            resources.activateMediaSession(label)
+            resources.showVoiceNotification(label)
+            activeLabel = label
+        } catch (_: Exception) {
+            // 语音仍在进行:保留锁与旧状态,不因通知/元数据刷新失败而误判为掉线。
+        }
+    }
+
+    /** 每个资源独立兜底,保证一个释放失败不会阻断其余资源的释放。 */
+    private fun releaseResourcesBestEffort() {
+        runCatching { resources.releaseWakeLock() }
+        runCatching { resources.releaseWifiLock() }
+        runCatching { resources.deactivateMediaSession() }
+    }
+
+    companion object {
+        /** 标签为空(或仅空白)时的默认通知文案。 */
+        const val DEFAULT_VOICE_LABEL = "语音通话中"
+    }
+}

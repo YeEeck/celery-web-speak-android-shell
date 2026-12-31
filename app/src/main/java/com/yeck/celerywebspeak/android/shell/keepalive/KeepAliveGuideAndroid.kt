@@ -1,5 +1,6 @@
 package com.yeck.celerywebspeak.android.shell.keepalive
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
@@ -61,7 +62,11 @@ internal object KeepAliveGuideAndroid {
     /**
      * 一键忽略电池优化：优先 ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS（带 package URI），
      * resolveActivity 为 null 或启动异常时降级 ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS。
+     *
+     * 本应用仅通过 GitHub Releases / 直装 APK 分发（不上架 Google Play），
+     * 因此有意使用 Play 政策限制的该 Intent；压制对应的 BatteryLife lint 告警。
      */
+    @SuppressLint("BatteryLife")
     fun requestIgnoreBatteryOptimizations(context: Context) {
         val request = Intent(
             Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,

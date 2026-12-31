@@ -71,4 +71,17 @@ object RendererGoneNotifier {
             notify(NOTIFICATION_ID, notification)
         }
     }
+
+    /**
+     * 清除掉线提醒(ID 2),可重复调用。
+     * 只操作本通知,不触碰常驻保活通知(ID 1 / 渠道 keepalive)。
+     * 清理按 best-effort 处理:通知权限被拒等情况下系统可能拒绝,不能阻断退出流程。
+     */
+    fun cancel(context: Context) {
+        try {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        } catch (_: SecurityException) {
+            // 清理失败不影响服务停止与应用退出。
+        }
+    }
 }

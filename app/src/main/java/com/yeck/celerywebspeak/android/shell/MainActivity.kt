@@ -226,6 +226,8 @@ private fun ComponentActivity.requestNotificationPermissionIfNeeded() {
 
 /** 退出 = 全关:Activity 结束同时停止保活服务,不留空转(任务仍在最近任务里)。 */
 private fun ComponentActivity.exitApp() {
+    // stopService 异步执行:先同步清掉渲染进程掉线提醒,保证主动退出也立即清理通知。
+    RendererGoneNotifier.cancel(this)
     stopService(Intent(this, KeepAliveService::class.java))
     finish()
 }

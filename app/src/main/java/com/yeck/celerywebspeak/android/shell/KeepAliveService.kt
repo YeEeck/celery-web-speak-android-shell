@@ -45,6 +45,8 @@ class KeepAliveService : Service() {
         // 服务销毁是锁泄漏防线的最后一环:无条件归位强保活,再释放媒体会话。
         voiceCoordinator.shutdown()
         voiceResources.release()
+        // 服务停止即全关:一并清掉渲染进程掉线提醒(与常驻通知 ID 1 无关)。
+        RendererGoneNotifier.cancel(this)
         if (runningInstance === this) {
             runningInstance = null
         }
@@ -58,6 +60,7 @@ class KeepAliveService : Service() {
         if (activityManager.appTasks.isEmpty()) {
             // 无保活对象:归位并退出(小米划掉任务后可能复活服务)。
             voiceCoordinator.shutdown()
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -69,6 +72,7 @@ class KeepAliveService : Service() {
         super.onTaskRemoved(rootIntent)
         // 划掉任务 = 全关:先释放强保活资源,再移除通知并停止服务。
         voiceCoordinator.shutdown()
+        RendererGoneNotifier.cancel(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

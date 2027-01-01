@@ -57,7 +57,7 @@ object RendererGoneNotifier {
             )
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setSmallIcon(R.drawable.ic_stat_celery)
                 .setContentTitle("语音连接已重载")
                 .setContentText("页面已自动重新加载，请返回应用检查语音状态")
                 .setContentIntent(contentIntent)

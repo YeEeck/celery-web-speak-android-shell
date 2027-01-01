@@ -28,22 +28,37 @@ class VoiceSessionKeepAliveCoordinatorTest {
     }
 
     @Test
-    fun `entering voice holds both locks, activates media session and shows the label`() {
+    fun `entering voice holds both locks, activates media session and shows title and subtitle`() {
         val f = Fixture()
 
-        f.enter("语音频道")
+        f.enter("大厅", "测试服 · 正在语音频道中")
 
         assertTrue(f.resources.wakeLockHeld)
         assertTrue(f.resources.wifiLockHeld)
         assertTrue(f.resources.mediaSessionActive)
-        assertEquals("语音频道", f.resources.mediaSessionLabel)
-        assertEquals(NotificationState.Voice("语音频道"), f.resources.notification)
+        assertEquals("大厅", f.resources.mediaSessionTitle)
+        assertEquals("测试服 · 正在语音频道中", f.resources.mediaSessionSubtitle)
+        assertEquals(
+            NotificationState.Voice("大厅", "测试服 · 正在语音频道中"),
+            f.resources.notification
+        )
+    }
+
+    @Test
+    fun `two-arg legacy voice event defaults subtitle to 正在语音中`() {
+        val f = Fixture()
+
+        f.enterLegacy("语音频道")
+
+        assertEquals("语音频道", f.resources.mediaSessionTitle)
+        assertEquals("正在语音中", f.resources.mediaSessionSubtitle)
+        assertEquals(NotificationState.Voice("语音频道", "正在语音中"), f.resources.notification)
     }
 
     @Test
     fun `leaving voice releases the acquired locks, deactivates media session and restores base notification`() {
         val f = Fixture()
-        f.enter("语音频道")
+        f.enter("语音频道", "测试服 · 正在语音频道中")
 
         f.leave()
 
@@ -58,10 +73,10 @@ class VoiceSessionKeepAliveCoordinatorTest {
     @Test
     fun `repeated identical voice events are idempotent`() {
         val f = Fixture()
-        f.enter("语音频道")
+        f.enter("大厅", "测试服 · 正在语音频道中")
         val callsAfterEnter = f.resources.calls.toList()
 
-        f.enter("语音频道")
+        f.enter("大厅", "测试服 · 正在语音频道中")
 
         assertEquals(callsAfterEnter, f.resources.calls)
         assertTrue(f.resources.wakeLockHeld)
@@ -76,52 +91,78 @@ class VoiceSessionKeepAliveCoordinatorTest {
     }
 
     @Test
-    fun `empty or blank label falls back to the default copy`() {
-        listOf("", "   ").forEach { label ->
+    fun `empty or blank title falls back to 语音通话中 and empty or blank subtitle falls back to 正在语音中`() {
+        listOf("", "   ").forEach { blank ->
             val f = Fixture()
 
-            f.enter(label)
+            f.enter(blank, blank)
 
-            assertEquals("语音通话中", f.resources.mediaSessionLabel)
-            assertEquals(NotificationState.Voice("语音通话中"), f.resources.notification)
+            assertEquals("语音通话中", f.resources.mediaSessionTitle)
+            assertEquals("正在语音中", f.resources.mediaSessionSubtitle)
+            assertEquals(NotificationState.Voice("语音通话中", "正在语音中"), f.resources.notification)
         }
     }
 
     @Test
-    fun `changing the label while active only refreshes copy and keeps lock ownership`() {
+    fun `changing the title while active only refreshes copy and keeps lock ownership`() {
         val f = Fixture()
-        f.enter("频道A")
+        f.enter("频道A", "测试服 · 正在语音频道中")
 
-        f.enter("频道B")
+        f.enter("频道B", "测试服 · 正在语音频道中")
 
         assertTrue(f.resources.wakeLockHeld)
         assertTrue(f.resources.wifiLockHeld)
         assertTrue(f.resources.mediaSessionActive)
-        assertEquals("频道B", f.resources.mediaSessionLabel)
-        assertEquals(NotificationState.Voice("频道B"), f.resources.notification)
+        assertEquals("频道B", f.resources.mediaSessionTitle)
+        assertEquals("测试服 · 正在语音频道中", f.resources.mediaSessionSubtitle)
+        assertEquals(NotificationState.Voice("频道B", "测试服 · 正在语音频道中"), f.resources.notification)
         assertEquals(1, f.resources.calls.count { it == "acquireWakeLock" })
         assertEquals(1, f.resources.calls.count { it == "acquireWifiLock" })
         assertTrue(f.resources.calls.none { it.startsWith("release") })
     }
 
     @Test
-    fun `clearing the label while active falls back to the default copy`() {
+    fun `changing only the subtitle while active refreshes copy without re-acquiring locks`() {
         val f = Fixture()
-        f.enter("频道A")
+        f.enter("大厅", "测试服 · 正在连接语音频道")
+        val callsBefore = f.resources.calls.toList()
 
-        f.enter("")
+        f.enter("大厅", "测试服 · 正在语音频道中")
+
+        assertEquals(
+            callsBefore + listOf(
+                "activateMediaSession:大厅|测试服 · 正在语音频道中",
+                "showVoiceNotification:大厅|测试服 · 正在语音频道中"
+            ),
+            f.resources.calls
+        )
+        assertEquals("大厅", f.resources.mediaSessionTitle)
+        assertEquals("测试服 · 正在语音频道中", f.resources.mediaSessionSubtitle)
+        assertEquals(NotificationState.Voice("大厅", "测试服 · 正在语音频道中"), f.resources.notification)
+        assertEquals(1, f.resources.calls.count { it == "acquireWakeLock" })
+        assertEquals(1, f.resources.calls.count { it == "acquireWifiLock" })
+        assertTrue(f.resources.calls.none { it.startsWith("release") })
+    }
+
+    @Test
+    fun `clearing title or subtitle while active falls back to defaults without releasing locks`() {
+        val f = Fixture()
+        f.enter("频道A", "测试服 · 正在语音频道中")
+
+        f.enter("", "   ")
 
         assertTrue(f.resources.wakeLockHeld)
         assertTrue(f.resources.wifiLockHeld)
-        assertEquals(NotificationState.Voice("语音通话中"), f.resources.notification)
-        assertEquals("语音通话中", f.resources.mediaSessionLabel)
+        assertEquals(NotificationState.Voice("语音通话中", "正在语音中"), f.resources.notification)
+        assertEquals("语音通话中", f.resources.mediaSessionTitle)
+        assertEquals("正在语音中", f.resources.mediaSessionSubtitle)
     }
 
     @Test
     fun `reset on renderer gone or page reload or destroy restores base layer without lock leak`() {
         listOf("renderProcessGone", "webViewTopLevelReloadOrDestroy").forEach { path ->
             val f = Fixture()
-            f.enter("语音频道")
+            f.enter("语音频道", "测试服 · 正在语音频道中")
 
             f.coordinator.reset()
 
@@ -146,7 +187,7 @@ class VoiceSessionKeepAliveCoordinatorTest {
             "noTaskServiceRevive"
         ).forEach { path ->
             val f = Fixture()
-            f.enter("语音频道")
+            f.enter("语音频道", "测试服 · 正在语音频道中")
 
             f.coordinator.shutdown()
 
@@ -189,7 +230,7 @@ class VoiceSessionKeepAliveCoordinatorTest {
             val f = Fixture()
             f.resources.failOn = failurePoint
 
-            f.enter("语音频道")
+            f.enter("语音频道", "测试服 · 正在语音频道中")
 
             assertBaseLayer(f.resources, failurePoint)
         }
@@ -199,16 +240,16 @@ class VoiceSessionKeepAliveCoordinatorTest {
     fun `voice can be entered again after a failed entry`() {
         val f = Fixture()
         f.resources.failOn = "activateMediaSession"
-        f.enter("语音频道")
+        f.enter("语音频道", "测试服 · 正在语音频道中")
         assertBaseLayer(f.resources)
 
         f.resources.failOn = null
-        f.enter("语音频道")
+        f.enter("语音频道", "测试服 · 正在语音频道中")
 
         assertTrue(f.resources.wakeLockHeld)
         assertTrue(f.resources.wifiLockHeld)
         assertTrue(f.resources.mediaSessionActive)
-        assertEquals(NotificationState.Voice("语音频道"), f.resources.notification)
+        assertEquals(NotificationState.Voice("语音频道", "测试服 · 正在语音频道中"), f.resources.notification)
     }
 
     private fun assertBaseLayer(resources: FakeResources, message: String? = null) {
@@ -234,12 +275,16 @@ class VoiceSessionKeepAliveCoordinatorTest {
         val resources = FakeResources()
         val coordinator = VoiceSessionKeepAliveCoordinator(resources)
 
-        fun enter(label: String) {
+        fun enter(title: String, subtitle: String) {
+            coordinator.voiceSessionChanged(true, title, subtitle)
+        }
+
+        fun enterLegacy(label: String) {
             coordinator.voiceSessionChanged(true, label)
         }
 
         fun leave() {
-            coordinator.voiceSessionChanged(false, "")
+            coordinator.voiceSessionChanged(false, "", "")
         }
     }
 
@@ -254,7 +299,9 @@ class VoiceSessionKeepAliveCoordinatorTest {
             private set
         var mediaSessionActive = false
             private set
-        var mediaSessionLabel: String? = null
+        var mediaSessionTitle: String? = null
+            private set
+        var mediaSessionSubtitle: String? = null
             private set
         var notification: NotificationState = NotificationState.Base
             private set
@@ -286,23 +333,25 @@ class VoiceSessionKeepAliveCoordinatorTest {
             wifiLockHeld = false
         }
 
-        override fun activateMediaSession(label: String) {
-            record("activateMediaSession:$label")
+        override fun activateMediaSession(title: String, subtitle: String) {
+            record("activateMediaSession:$title|$subtitle")
             maybeFail("activateMediaSession")
             mediaSessionActive = true
-            mediaSessionLabel = label
+            mediaSessionTitle = title
+            mediaSessionSubtitle = subtitle
         }
 
         override fun deactivateMediaSession() {
             record("deactivateMediaSession")
             mediaSessionActive = false
-            mediaSessionLabel = null
+            mediaSessionTitle = null
+            mediaSessionSubtitle = null
         }
 
-        override fun showVoiceNotification(label: String) {
-            record("showVoiceNotification:$label")
+        override fun showVoiceNotification(title: String, subtitle: String) {
+            record("showVoiceNotification:$title|$subtitle")
             maybeFail("showVoiceNotification")
-            notification = NotificationState.Voice(label)
+            notification = NotificationState.Voice(title, subtitle)
         }
 
         override fun showBaseNotification() {
@@ -321,6 +370,6 @@ class VoiceSessionKeepAliveCoordinatorTest {
 
     private sealed interface NotificationState {
         data object Base : NotificationState
-        data class Voice(val label: String) : NotificationState
+        data class Voice(val title: String, val subtitle: String) : NotificationState
     }
 }

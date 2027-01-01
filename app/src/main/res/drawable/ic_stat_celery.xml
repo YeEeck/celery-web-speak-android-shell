@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!--
+        状态栏与通知单色小图标：纯白透明底，气泡内用 evenOdd 镂空 c. 字标。
+        图标真源：celery-web-speak/web/public/favicon.svg。
+        尾巴独立绘制，避免与气泡重叠区在 evenOdd 下被反相镂空。
+        c 描边弧(R=84, stroke=58, round cap)已换算为闭合内外弧轮廓(R_out=113, R_in=55, cap=29)。
+    -->
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:translateY="-9.6">
+        <group
+            android:pivotX="256"
+            android:pivotY="256"
+            android:rotation="-2">
+            <group
+                android:pivotX="256"
+                android:pivotY="380"
+                android:scaleX="1.15"
+                android:scaleY="1.15">
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:pathData="M150,388 C138,414 136,438 150,448 A26,26 0 0,0 194,450 C224,434 252,412 280,396 Z" />
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:fillType="evenOdd"
+                    android:pathData="M186,100 H326 A100,100 0 0,1 426,200 V300 A100,100 0 0,1 326,400 H186 A100,100 0 0,1 86,300 V200 A100,100 0 0,1 186,100 Z M295.87,330.17 A98.26,98.26 0 1,1 295.87,168.97 A25.22,25.22 0 0,1 267.01,210.34 A47.83,47.83 0 1,0 267.01,288.79 A25.22,25.22 0 0,1 295.87,330.17 Z M355.53,298.26 A22.61,22.61 0 1,1 355.53,343.48 A22.61,22.61 0 1,1 355.53,298.26 Z" />
+            </group>
+        </group>
+    </group>
+</vector>

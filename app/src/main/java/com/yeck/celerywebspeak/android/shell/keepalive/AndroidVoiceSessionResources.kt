@@ -59,12 +59,19 @@ internal class AndroidVoiceSessionResources(
         if (wifiLock.isHeld) wifiLock.release()
     }
 
-    override fun activateMediaSession(label: String) {
-        mediaSession.setMetadata(
-            MediaMetadataCompat.Builder()
-                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, label)
-                .build()
-        )
+    override fun activateMediaSession(title: String, subtitle: String) {
+        val artwork = KeepAliveNotifications.artworkBitmap(appContext)
+        val metadataBuilder = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitle)
+            // 声明不定长实时流,供支持的系统/ROM 隐藏无意义的 00:00 进度条。
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, -1L)
+        if (artwork != null) {
+            metadataBuilder
+                .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artwork)
+                .putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, artwork)
+        }
+        mediaSession.setMetadata(metadataBuilder.build())
         mediaSession.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setState(
@@ -92,10 +99,11 @@ internal class AndroidVoiceSessionResources(
         }
     }
 
-    override fun showVoiceNotification(label: String) {
+    override fun showVoiceNotification(title: String, subtitle: String) {
         val notification = KeepAliveNotifications.voiceActive(
             appContext,
-            label,
+            title,
+            subtitle,
             mediaSession.sessionToken
         )
         currentNotification = notification

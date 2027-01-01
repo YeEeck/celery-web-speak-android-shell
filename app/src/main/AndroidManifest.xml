@@ -46,7 +46,10 @@
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|keyboardHidden">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboardHidden">
+            <!-- 配置变化由 Activity 自行消化，避免重建销毁 WebView 导致语音中断：
+                 uiMode 覆盖系统深色/浅色自动切换；screenLayout|smallestScreenSize
+                 覆盖小窗与分屏变化。 -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

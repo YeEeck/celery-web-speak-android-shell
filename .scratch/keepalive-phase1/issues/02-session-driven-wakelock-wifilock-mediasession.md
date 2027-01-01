@@ -41,3 +41,10 @@
 
 - 无任务守卫：`onStartCommand` 在 `shutdown()` 后补 `stopForeground(STOP_FOREGROUND_REMOVE)` 再 `stopSelf()`，停服语义完整。
 - 协调器把“清空 `activeLabel` + 逐项释放资源 + 按需恢复基础通知”收拢为 `fallBackToBase(showBaseNotification = ...)`；`reset()` 仍只在曾处于强保活时重发基础通知，`shutdown()` 仍不更新通知，行为与测试可见语义不变（12 个 JUnit 用例全过）。
+
+**代码审查修复：桥接回调代际门控**（提交 `13ef20f`）：
+
+- 新增纯 JVM `CeleryShellBridgeCallbacks`（`BridgeMainThreadQueue` 调度接缝）：`post` 捕获当前代际；`reset()` / `release()` 递增代际并调用 `cancel(token)` 移除队列中同 token 任务；任务执行时再校验代际（及 `release` 后的永久失效），覆盖“取消与投递交错”的竞态。Android 侧 `HandlerBridgeMainThreadQueue` 用 `postAtTime(runnable, token, ...)` + `removeCallbacksAndMessages(token)` 适配。
+- `CeleryShellBridge` 的 `setVoiceSessionState` 与 `openKeepAliveSettings` 均经代际门控投递；`WebViewScreen` 在 `onPageStarted` / `onRenderProcessGone` 调用当前 WebView 对应桥接的 `resetCallbacks()`，在 `onRelease` 移除并 `release()`，随后照旧 `KeepAliveService.resetVoiceSession()`。旧页面在 reset 之前发出的回调无法在 reset 之后重新持有 `WakeLock` / `WifiLock` / `MediaSession`，新页面回调仍可正常生效。
+- 新增 `CeleryShellBridgeCallbacksTest` 7 个 JVM 用例：正常执行、reset 取消已排队回调、取消失效时仍由代际丢弃、reset 后新回调生效、reset 只影响此前队列、release 永久失效（含取消失效场景）。
+- 最终验证：`./gradlew testDebugUnitTest assembleDebug assembleRelease lintDebug` 全通过，共 32 个 JVM 用例（协调器 12 + 引导 13 + 桥接 7）0 失败；release dex 中 `platform` / `version` / `setVoiceSessionState` / `openKeepAliveSettings` 均保留 `@JavascriptInterface` 注解；lint `0 errors, 8 warnings`（均为既有项，无新增）。

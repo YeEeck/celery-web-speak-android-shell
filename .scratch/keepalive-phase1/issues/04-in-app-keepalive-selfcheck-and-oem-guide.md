@@ -36,3 +36,10 @@
 
 - 删除未使用/过度设计的规则面：`KeepAliveIntentSpec.label`、`KeepAliveIntentSpec.action` 与隐式 Intent 支持、`KeepAliveExtraValue.Literal`、`KeepAliveGuide.vendor`；候选仍为完整显式 component + extras，5 大厂商与候选顺序不变。测试覆盖不变，仅把对已删除 getter 的断言改为经 `vendorGuide` 断言。
 - 引导页不再二次解析：`KeepAliveGuideScreen` 把本次展示的 `guide.vendorAction` 传给 `KeepAliveGuideAndroid.launchVendorSettings(context, action)`，适配器不再重新执行 `resolveKeepAliveGuide` / 探测候选；`startActivity` 异常与打开失败仍降级到应用详情页。
+
+**代码审查修复：exported 校验与候选顺次降级**（提交 `93e0932`）：
+
+- `KeepAliveGuideAndroid.canResolve` 与 `startSafely` 统一改用 `packageManager.resolveActivity(intent, MATCH_DEFAULT_ONLY)`，并校验 `ResolveInfo.activityInfo.exported == true` 且本应用已持有 Activity 声明的权限（`activityInfo.permission` 为空或 `checkSelfPermission` 已授予），避免未导出/受权限保护的 ROM 系统页在 `startActivity` 时抛 `SecurityException`。
+- `KeepAliveVendorAction.Launch` 改为携带按优先级排序的完整候选列表 `candidates`；解析阶段仍按顺序探测并在首个可解析候选处提前结束，只决定“可直达还是应用详情页兜底”。新增纯 JVM `launchKeepAliveVendorAction(action, tryLaunch, openAppDetails)`：按候选顺序逐个尝试启动，前一个返回失败或抛异常则继续下一个，全部失败才统一调用一次 `openAppDetails`；`OpenAppDetails` 直接打开应用详情页，无厂商入口返回 `false`。`launchVendorSettings` 复用该函数，引导页仍使用展示时解析出的 `guide.vendorAction`，不重新选择厂商/候选集合。
+- `KeepAliveGuideResolverTest` 增至 13 个 JVM 用例，新增覆盖：首候选启动失败自动回退次候选且不降级应用详情页、首个成功即停止、启动抛异常继续后续候选、全部候选失败只降级应用详情页一次、`OpenAppDetails` 直达与空动作不动作；原“首个命中”用例更新为断言完整候选列表保留且探测在首个可解析处停止。
+- 最终验证：`./gradlew testDebugUnitTest assembleDebug assembleRelease lintDebug` 全通过，共 32 个 JVM 用例（引导 13 + 协调器 12 + 桥接 7）0 失败；release dex 仍保留全部 `@JavascriptInterface` 注解；lint `0 errors, 8 warnings`（均为既有项，无新增）。

@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -49,6 +50,19 @@ import kotlinx.coroutines.delay
 /** Matches the web app's --rail dark color so the system-bars inset area blends in. */
 private val RailColor = Color(0xFF1E1F22)
 
+/** 用主线程 Handler 按 token 调度桥接回调，token 供 reset/release 时整批取消。 */
+private class HandlerBridgeMainThreadQueue(
+    private val handler: Handler
+) : BridgeMainThreadQueue {
+    override fun post(token: Any, runnable: () -> Unit) {
+        handler.postAtTime(runnable, token, SystemClock.uptimeMillis())
+    }
+
+    override fun cancel(token: Any) {
+        handler.removeCallbacksAndMessages(token)
+    }
+}
+
 /**
  * Marker injected into the WebView so the web app can detect that it is
  * running inside the Android shell and report itself as the "android" client.
@@ -60,6 +74,9 @@ private class CeleryShellBridge(
     private val onOpenKeepAliveSettings: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val callbacks = CeleryShellBridgeCallbacks(
+        HandlerBridgeMainThreadQueue(mainHandler)
+    )
 
     @JavascriptInterface
     fun platform(): String = "android"
@@ -79,7 +96,7 @@ private class CeleryShellBridge(
     @JavascriptInterface
     fun setVoiceSessionState(active: Boolean, label: String?) {
         val safeLabel = label.orEmpty()
-        mainHandler.post {
+        callbacks.post {
             KeepAliveService.setVoiceSessionState(active, safeLabel)
         }
     }
@@ -91,9 +108,19 @@ private class CeleryShellBridge(
      */
     @JavascriptInterface
     fun openKeepAliveSettings() {
-        mainHandler.post {
+        callbacks.post {
             onOpenKeepAliveSettings()
         }
+    }
+
+    /** 顶层页面重载或渲染进程崩溃：旧页面已经排队的桥接回调立即失效。 */
+    fun resetCallbacks() {
+        callbacks.reset()
+    }
+
+    /** WebView 销毁：废弃排队回调，旧页面此后的调用也不再生效。 */
+    fun release() {
+        callbacks.release()
     }
 }
 
@@ -110,6 +137,7 @@ fun WebViewScreen(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var lastBackPressTime by remember { mutableLongStateOf(0L) }
     var webViewKey by remember { mutableStateOf(0) }
+    val bridgeByWebView = remember { mutableMapOf<WebView, CeleryShellBridge>() }
     val imeBottom = WindowInsets.ime.getBottom(density)
 
     // When keyboard starts appearing, scroll focused input into view concurrently
@@ -172,10 +200,9 @@ fun WebViewScreen(
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
 
-                        addJavascriptInterface(
-                            CeleryShellBridge(ctx, onOpenKeepAliveSettings),
-                            "celeryShell"
-                        )
+                        val bridge = CeleryShellBridge(ctx, onOpenKeepAliveSettings)
+                        addJavascriptInterface(bridge, "celeryShell")
+                        bridgeByWebView[this] = bridge
 
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(
@@ -205,6 +232,7 @@ fun WebViewScreen(
                                 // 顶层主框架页面加载/重载会销毁旧页面的语音会话,先归位强保活状态。
                                 // SPA 的 pushState/hash 路由与 iframe 加载不触发 onPageStarted,
                                 // 因此正常站内导航不会误释放语音期间的锁。
+                                view?.let { bridgeByWebView[it]?.resetCallbacks() }
                                 KeepAliveService.resetVoiceSession()
                             }
 
@@ -234,6 +262,7 @@ fun WebViewScreen(
                                 detail: RenderProcessGoneDetail
                             ): Boolean {
                                 // 渲染进程已被系统回收:先归位语音强保活状态,并触发 WebView 重建(新 WebView 会重新加载页面)。
+                                bridgeByWebView[view]?.resetCallbacks()
                                 KeepAliveService.resetVoiceSession()
                                 webViewKey++
                                 when {
@@ -261,6 +290,7 @@ fun WebViewScreen(
                     }
                 },
                 onRelease = { wv ->
+                    bridgeByWebView.remove(wv)?.release()
                     CookieManager.getInstance().flush()
                     wv.stopLoading()
                     wv.destroy()

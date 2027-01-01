@@ -66,6 +66,7 @@
   1. 立即通知保活服务归位会话状态并释放所有强保活锁；
   2. 执行既有的 WebView 自动重建流程；
   3. 根据当前应用是否处于前台分支提醒：前台弹短 Toast 告知连接已重载，后台通过独立通知渠道发送一条高可见度掉线提醒通知（可滑动清除，点击返回应用，不替代常驻保活通知）。
+- 配置变化不重建 Activity：`MainActivity` 声明 `configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboardHidden"`，使系统深色/浅色模式切换（`uiMode`）与小窗/分屏（`screenLayout|smallestScreenSize`）只触发 `onConfigurationChanged` 而不销毁 Activity，避免 WebView 被释放导致语音中断。Compose 主题通过 `LocalConfiguration` 读取 `uiMode` 自动重算；状态栏图标按 Web 深色头部固定为浅色，不随系统模式翻转。
 
 ### 3. `celeryShell` JS 桥接协议扩展（双向兼容）
 

@@ -102,6 +102,20 @@ private class CeleryShellBridge(
     }
 
     /**
+     * Web 端上报语音会话活跃状态、标题与副标题,驱动壳端两级保活与卡片文案。
+     * 与两参 [setVoiceSessionState] 并存以兼容旧版 Web;title/subtitle 允许为空/null,
+     * 由协调器分别回退默认文案。
+     */
+    @JavascriptInterface
+    fun setVoiceSessionDetails(active: Boolean, title: String?, subtitle: String?) {
+        val safeTitle = title.orEmpty()
+        val safeSubtitle = subtitle.orEmpty()
+        callbacks.post {
+            KeepAliveService.setVoiceSessionDetails(active, safeTitle, safeSubtitle)
+        }
+    }
+
+    /**
      * Web 设置页按需唤起壳端保活引导页。
      * 调用来自 WebView 的桥接线程:先调度到主线程,再交给 Activity 判断是否仍可展示;
      * 引导页覆盖在 WebView 之上,不销毁或重载页面。

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp"
+    android:height="192dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!--
+        语音通知与媒体会话封面大图（无 0.7 自适应图标缩边、无预裁圆角）。
+        图标真源：celery-web-speak/web/public/favicon.svg（c. 气泡图标）。
+    -->
+    <path
+        android:fillColor="#08D181"
+        android:pathData="M0,0 H512 V512 H0 Z" />
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:rotation="-2">
+        <group
+            android:pivotX="256"
+            android:pivotY="380"
+            android:scaleX="1.15"
+            android:scaleY="1.15">
+            <!-- 深绿硬阴影 -->
+            <group
+                android:translateX="10"
+                android:translateY="12">
+                <path
+                    android:fillColor="#05623F"
+                    android:pathData="M186,100 H326 A100,100 0 0,1 426,200 V300 A100,100 0 0,1 326,400 H186 A100,100 0 0,1 86,300 V200 A100,100 0 0,1 186,100 Z" />
+                <path
+                    android:fillColor="#05623F"
+                    android:pathData="M150,388 C138,414 136,438 150,448 A26,26 0 0,0 194,450 C224,434 252,412 280,396 Z" />
+            </group>
+            <!-- 对话气泡与厚尾 -->
+            <path
+                android:fillColor="#0E0F12"
+                android:pathData="M186,100 H326 A100,100 0 0,1 426,200 V300 A100,100 0 0,1 326,400 H186 A100,100 0 0,1 86,300 V200 A100,100 0 0,1 186,100 Z" />
+            <path
+                android:fillColor="#0E0F12"
+                android:pathData="M150,388 C138,414 136,438 150,448 A26,26 0 0,0 194,450 C224,434 252,412 280,396 Z" />
+            <!-- 白色 c. 字标；句点为背景同色，读作气泡挖空 -->
+            <group
+                android:pivotX="272.375"
+                android:pivotY="260"
+                android:scaleX="0.8695652173913044"
+                android:scaleY="0.8695652173913044">
+                <path
+                    android:fillColor="#00000000"
+                    android:strokeColor="#F2F3F5"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="58"
+                    android:pathData="M282.8,316.9 A84,84 0 1,1 282.8,179.1" />
+                <path
+                    android:fillColor="#08D181"
+                    android:pathData="M368,304 A26,26 0 1,1 368,356 A26,26 0 1,1 368,304 Z" />
+            </group>
+        </group>
+    </group>
+</vector>

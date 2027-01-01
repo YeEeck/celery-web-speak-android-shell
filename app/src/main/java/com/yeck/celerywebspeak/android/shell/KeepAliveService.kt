@@ -87,10 +87,17 @@ class KeepAliveService : Service() {
     }
 
     /**
-     * 语音会话状态入口(来自 Web 端 celeryShell 桥接,已调度到主线程)。
+     * 语音会话状态入口(来自 Web 端 celeryShell 旧版两参桥接,已调度到主线程)。
      */
     private fun setVoiceSessionState(active: Boolean, label: String) {
         voiceCoordinator.voiceSessionChanged(active, label)
+    }
+
+    /**
+     * 语音会话详情入口(来自 Web 端 celeryShell 三参桥接,已调度到主线程)。
+     */
+    private fun setVoiceSessionDetails(active: Boolean, title: String, subtitle: String) {
+        voiceCoordinator.voiceSessionChanged(active, title, subtitle)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -135,11 +142,19 @@ class KeepAliveService : Service() {
         }
 
         /**
-         * 语音会话状态上报入口。WebView 桥接已调度到主线程后调用。
+         * 语音会话状态上报入口(兼容旧版两参桥接)。WebView 桥接已调度到主线程后调用。
          * 服务未运行时忽略(不拉起服务、不抛异常);基础层由 MainActivity 在前台启动。
          */
         fun setVoiceSessionState(active: Boolean, label: String) {
             runningInstance?.setVoiceSessionState(active, label)
+        }
+
+        /**
+         * 语音会话详情上报入口(新版三参桥接)。WebView 桥接已调度到主线程后调用。
+         * 服务未运行时忽略(不拉起服务、不抛异常);基础层由 MainActivity 在前台启动。
+         */
+        fun setVoiceSessionDetails(active: Boolean, title: String, subtitle: String) {
+            runningInstance?.setVoiceSessionDetails(active, title, subtitle)
         }
     }
 }

@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,6 +52,7 @@ sealed interface ValidationResult {
 @Composable
 fun SetupScreen(
     savedUrl: String,
+    onOpenKeepAliveGuide: () -> Unit,
     onEnter: (String) -> Unit
 ) {
     var url by remember { mutableStateOf(savedUrl) }
@@ -56,11 +61,14 @@ fun SetupScreen(
     var lastFailedUrl by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+    val batteryOptimizationIgnored = rememberBatteryOptimizationIgnored()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.systemBars)
+            .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -178,6 +186,12 @@ fun SetupScreen(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        KeepAliveStatusCard(
+            ignored = batteryOptimizationIgnored,
+            onClick = onOpenKeepAliveGuide
+        )
     }
 }
 

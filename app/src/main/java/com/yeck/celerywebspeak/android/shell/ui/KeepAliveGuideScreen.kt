@@ -100,7 +100,7 @@ internal fun KeepAliveGuideScreen(onClose: () -> Unit) {
                     vendorGuide = vendorGuide,
                     lockTip = guide.recentTasksLockTip,
                     onOpenSettings = {
-                        // 使用本次展示时解析出的动作，不再重复探测，避免展示与跳转不一致。
+                        // 使用本次展示时解析出的动作与候选顺序，不再重新选择厂商/候选集合。
                         if (!KeepAliveGuideAndroid.launchVendorSettings(context, guide.vendorAction)) {
                             Toast.makeText(
                                 context,

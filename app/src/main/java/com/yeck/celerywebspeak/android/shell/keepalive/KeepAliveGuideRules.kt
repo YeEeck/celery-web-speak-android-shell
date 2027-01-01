@@ -4,9 +4,10 @@ package com.yeck.celerywebspeak.android.shell.keepalive
  * 后台保活引导的纯 JVM 规则（不依赖 Android）。
  *
  * 这里只做“决策”：识别厂商、暴露候选系统页面的 Intent 规格、按调用方注入的
- * 可解析性判断选择首个命中项，全部不可达时给出应用详情页兜底。真实 Intent 的
- * 构造与 PackageManager / startActivity 调用在 Android 适配器中完成，便于在
- * JVM 单测中验证决策而不伪造 Android OS 行为。
+ * 可解析性判断决定是否存在可启动候选，全部不可达时给出应用详情页兜底；实际启动
+ * 时按候选顺序逐个尝试，全部失败再统一降级。真实 Intent 的构造与 PackageManager /
+ * startActivity 调用在 Android 适配器中完成，便于在 JVM 单测中验证决策而不伪造
+ * Android OS 行为。
  */
 
 /** 引导页覆盖的五大厂商阵营；子品牌在 [keepAliveVendorFor] 中归一化。 */
@@ -51,9 +52,12 @@ internal data class BatteryOptimizationGuide(
     val actionLabel: String?
 )
 
-/** 厂商入口的最终决策：首个可解析的候选，或应用信息详情页兜底。 */
+/**
+ * 厂商入口的最终决策：至少有一个可解析候选时携带按优先级排序的完整候选列表，
+ * 实际启动时逐个尝试；全部不可解析时以应用信息详情页兜底。
+ */
 internal sealed interface KeepAliveVendorAction {
-    data class Launch(val spec: KeepAliveIntentSpec) : KeepAliveVendorAction
+    data class Launch(val candidates: List<KeepAliveIntentSpec>) : KeepAliveVendorAction
 
     data object OpenAppDetails : KeepAliveVendorAction
 }
@@ -130,20 +134,40 @@ internal fun resolveKeepAliveGuide(
         )
 
     val vendorGuide = keepAliveVendorGuide(vendor)
-    val resolved = vendorGuide.candidates.firstOrNull { spec ->
+    val hasResolvableCandidate = vendorGuide.candidates.any { spec ->
         runCatching { canResolve(spec) }.getOrDefault(false)
     }
     return KeepAliveGuide(
         batteryOptimization = batteryOptimization,
         vendorGuide = vendorGuide,
-        vendorAction = if (resolved != null) {
-            KeepAliveVendorAction.Launch(resolved)
+        vendorAction = if (hasResolvableCandidate) {
+            KeepAliveVendorAction.Launch(vendorGuide.candidates)
         } else {
             KeepAliveVendorAction.OpenAppDetails
         },
         recentTasksLockTip = RECENT_TASKS_LOCK_TIP,
         genericHint = null
     )
+}
+
+/**
+ * 执行厂商入口动作：按候选顺序尝试启动，某个成功即结束；候选全部不可达或启动失败时
+ * 才调用 [openAppDetails] 统一降级。没有厂商入口时返回 false。
+ */
+internal fun launchKeepAliveVendorAction(
+    action: KeepAliveVendorAction?,
+    tryLaunch: (KeepAliveIntentSpec) -> Boolean,
+    openAppDetails: () -> Boolean
+): Boolean = when (action) {
+    is KeepAliveVendorAction.Launch -> {
+        val launched = action.candidates.any { spec ->
+            runCatching { tryLaunch(spec) }.getOrDefault(false)
+        }
+        if (launched) true else openAppDetails()
+    }
+
+    KeepAliveVendorAction.OpenAppDetails -> openAppDetails()
+    null -> false
 }
 
 private fun batteryOptimizationGuide(isIgnoring: Boolean): BatteryOptimizationGuide =

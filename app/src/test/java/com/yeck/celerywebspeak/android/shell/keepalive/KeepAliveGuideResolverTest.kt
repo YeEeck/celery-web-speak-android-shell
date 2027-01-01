@@ -57,7 +57,7 @@ class KeepAliveGuideResolverTest {
     }
 
     @Test
-    fun `first resolvable candidate wins and candidates are probed in order`() {
+    fun `candidates are probed in order and the full ordered candidate list is kept for launch`() {
         vendorManufacturers().forEach { (_, manufacturer) ->
             val guide = resolveKeepAliveGuide(manufacturer, false) { false }
             val candidates = guide.vendorGuide!!.candidates
@@ -72,23 +72,29 @@ class KeepAliveGuideResolverTest {
 
             val action = result.vendorAction
             assertTrue(manufacturer, action is KeepAliveVendorAction.Launch)
-            assertEquals(manufacturer, target, (action as KeepAliveVendorAction.Launch).spec)
+            assertEquals(
+                manufacturer,
+                candidates,
+                (action as KeepAliveVendorAction.Launch).candidates
+            )
             assertEquals(manufacturer, candidates.takeWhile { it != target } + target, probed)
         }
     }
 
     @Test
-    fun `first candidate is chosen when every candidate resolves`() {
+    fun `probing stops at the first resolvable candidate`() {
         val manufacturer = "Xiaomi"
         val candidates = resolveKeepAliveGuide(manufacturer, false) { false }
             .vendorGuide!!.candidates
+        val probed = mutableListOf<KeepAliveIntentSpec>()
 
-        val result = resolveKeepAliveGuide(manufacturer, false) { true }
+        val result = resolveKeepAliveGuide(manufacturer, false) { spec ->
+            probed += spec
+            true
+        }
 
-        assertEquals(
-            candidates.first(),
-            (result.vendorAction as KeepAliveVendorAction.Launch).spec
-        )
+        assertEquals(listOf(candidates.first()), probed)
+        assertEquals(candidates, (result.vendorAction as KeepAliveVendorAction.Launch).candidates)
     }
 
     @Test
@@ -137,6 +143,120 @@ class KeepAliveGuideResolverTest {
         assertTrue(exempt.ignoringBatteryOptimizations)
         assertTrue(exempt.status.isNotBlank())
         assertNull(exempt.actionLabel)
+    }
+
+    @Test
+    fun `vendor launch falls back to the next candidate when the first fails to start`() {
+        val guide = resolveKeepAliveGuide("Xiaomi", false) { true }
+        val candidates = (guide.vendorAction as KeepAliveVendorAction.Launch).candidates
+        val attempted = mutableListOf<KeepAliveIntentSpec>()
+        var appDetailsCalls = 0
+
+        val launched = launchKeepAliveVendorAction(
+            action = guide.vendorAction,
+            tryLaunch = { spec ->
+                attempted += spec
+                spec != candidates.first()
+            },
+            openAppDetails = {
+                appDetailsCalls++
+                true
+            }
+        )
+
+        assertTrue(launched)
+        assertEquals(candidates.take(2), attempted)
+        assertEquals(0, appDetailsCalls)
+    }
+
+    @Test
+    fun `vendor launch stops at the first successful start`() {
+        val guide = resolveKeepAliveGuide("HUAWEI", false) { true }
+        val candidates = (guide.vendorAction as KeepAliveVendorAction.Launch).candidates
+        val attempted = mutableListOf<KeepAliveIntentSpec>()
+
+        val launched = launchKeepAliveVendorAction(
+            action = guide.vendorAction,
+            tryLaunch = { spec ->
+                attempted += spec
+                true
+            },
+            openAppDetails = { error("首个候选启动成功后不应降级到应用详情页") }
+        )
+
+        assertTrue(launched)
+        assertEquals(candidates.take(1), attempted)
+    }
+
+    @Test
+    fun `a throwing launch attempt continues to later candidates`() {
+        val guide = resolveKeepAliveGuide("vivo", false) { true }
+        val candidates = (guide.vendorAction as KeepAliveVendorAction.Launch).candidates
+        val attempted = mutableListOf<KeepAliveIntentSpec>()
+
+        val launched = launchKeepAliveVendorAction(
+            action = guide.vendorAction,
+            tryLaunch = { spec ->
+                attempted += spec
+                if (spec == candidates.first()) throw SecurityException("not exported")
+                true
+            },
+            openAppDetails = { false }
+        )
+
+        assertTrue(launched)
+        assertEquals(candidates.take(2), attempted)
+    }
+
+    @Test
+    fun `all vendor candidates failing to start falls back to app details once`() {
+        val guide = resolveKeepAliveGuide("OPPO", false) { true }
+        val candidates = (guide.vendorAction as KeepAliveVendorAction.Launch).candidates
+        val attempted = mutableListOf<KeepAliveIntentSpec>()
+        var appDetailsCalls = 0
+
+        val launched = launchKeepAliveVendorAction(
+            action = guide.vendorAction,
+            tryLaunch = { spec ->
+                attempted += spec
+                false
+            },
+            openAppDetails = {
+                appDetailsCalls++
+                true
+            }
+        )
+
+        assertTrue(launched)
+        assertEquals(candidates, attempted)
+        assertEquals(1, appDetailsCalls)
+    }
+
+    @Test
+    fun `open app details action opens app details directly and missing action is ignored`() {
+        var appDetailsCalls = 0
+        val launched = launchKeepAliveVendorAction(
+            action = KeepAliveVendorAction.OpenAppDetails,
+            tryLaunch = { error("应用详情页兜底不应再尝试厂商候选") },
+            openAppDetails = {
+                appDetailsCalls++
+                true
+            }
+        )
+        assertTrue(launched)
+        assertEquals(1, appDetailsCalls)
+
+        var ignoredCalls = 0
+        val ignored = launchKeepAliveVendorAction(
+            action = null,
+            tryLaunch = { error("未知/原生机型不应尝试厂商候选") },
+            openAppDetails = {
+                ignoredCalls++
+                true
+            }
+        )
+        assertFalse(ignored)
+        assertEquals(0, ignoredCalls)
     }
 
     private fun vendorManufacturers(): List<Pair<KeepAliveVendor, String>> = listOf(
